@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <title>우다온 팡팡팡</title>
-<!-- v20: v18 image/render baseline + theme background only -->
+<!-- v21: 초반 난이도 조정, 12~99 스테이지는 v20과 동일 -->
 <style>
 :root{
   --ink:#18314f; --paper:#eef7ff; --paper2:#bfdcff; --red:#1f5fbf; --gold:#6fb7ff;
@@ -123,7 +123,7 @@ h1{margin:.1em 0 .15em;text-align:center;font-size:clamp(34px,8vw,72px);line-hei
    <div class="sectionBox rules">
     <h3>놀이 방법</h3>
     <div>타일을 <b>상하좌우로 드래그</b>해 자리를 바꾸세요. 같은 다온 타일 3개 이상이 <b>가로·세로·양 대각선</b>으로 이어지면 사라집니다.</div>
-    <div>스테이지마다 60초. 한 번의 플레이 매치가 성공하면 +2초를 얻습니다(자동 연쇄마다 시간이 계속 늘어나지는 않습니다). <b>스테이지 1</b>은 5가지 타일로 시작하고, 진행할수록 타일 종류와 목표 점수가 늘어나며 연계 보정도 아주 조금씩 줄어듭니다. 마지막 스테이지를 완주하면 총점은 유지한 채 스테이지 1로 순환합니다.</div>
+    <div>스테이지마다 60초. 한 번의 플레이 매치가 성공하면 +2초를 얻습니다(자동 연쇄마다 시간이 계속 늘어나지는 않습니다). 타일은 처음에 5종으로 시작해 <b>스테이지 6</b>에서 8종, <b>스테이지 9</b>에서 10종으로 늘어납니다. 스테이지 10에서는 목표 점수만 10,500점에서 11,000점으로 올라갑니다. 마지막 스테이지를 완주하면 총점은 유지한 채 스테이지 1로 순환합니다.</div>
     <h3 style="margin-top:12px">다온 스페셜 아이템</h3>
     <div class="itemGrid">
       <div>➡️⬇️↘️↗️ 4연결: 방향대로 한 줄 제거</div><div>⚽ 3+3 교차: 축구 슛으로 행+열 제거</div>
@@ -172,7 +172,7 @@ const DIRS=[
  {dr:0,dc:1,key:'h',emoji:'➡️'}, {dr:1,dc:0,key:'v',emoji:'⬇️'},
  {dr:1,dc:1,key:'d1',emoji:'↘️'}, {dr:-1,dc:1,key:'d2',emoji:'↗️'}
 ];
-const ROWS=8,COLS=8,TOTAL_STAGES=99,START_TYPES=5,RANK_KEY='udaon_pangpangpang_rank_v16';
+const ROWS=8,COLS=8,TOTAL_STAGES=99,RANK_KEY='udaon_pangpangpang_rank_v16';
 const THEMES=[{image:'suwonSamsung',name:'수원삼성'},{image:'suwonHwaseong',name:'수원화성'},{icon:'⚽',name:'축구'},{icon:'🎲',name:'보드게임'},{icon:'🎨',name:'그림그리기'},{icon:'📚',name:'책읽기'},{icon:'🦫',name:'카피바라'}];
 function themeForLevel(level){return THEMES[((level-1)%THEMES.length+THEMES.length)%THEMES.length]}
 function levelTitle(level){const t=themeForLevel(level);return `스테이지 ${level} · ${t.name}`}
@@ -183,7 +183,28 @@ function applyStageTheme(level){
  if(t.image&&SPECIAL_IMAGE_DATA[t.image]){img.src=SPECIAL_IMAGE_DATA[t.image];img.style.display='block'}
  else if(t.icon){emo.textContent=t.icon;emo.style.display='flex'}
 }
-function targetForLevel(level){if(level<=6)return 1500*(level+1);return 10500+(level-6)*250}
+// 타일이 늘어나는 단계에서는 목표 점수를 적게 올린다. 9단계는 이전 6단계와 같은 조건이다.
+const STAGES=[
+ {types:5, target:3000, chain:.035, link:.46},
+ {types:6, target:3750, chain:.045, link:.45},
+ {types:6, target:5000, chain:.045, link:.44},
+ {types:7, target:5750, chain:.052, link:.42},
+ {types:7, target:6750, chain:.052, link:.41},
+ {types:8, target:7500, chain:.058, link:.40},
+ {types:9, target:8250, chain:.064, link:.39},
+ {types:9, target:9750, chain:.064, link:.38},
+ {types:10,target:10500,chain:.070, link:.36},
+ {types:10,target:11000,chain:.070, link:.36},
+ {types:10,target:11500,chain:.068, link:.344}
+];
+for(let level=STAGES.length+1;level<=TOTAL_STAGES;level++){
+ const offset=level-6;
+ STAGES.push({types:10,target:10500+offset*250,chain:Math.max(.012,.070-offset*.00065),link:Math.max(.15,.34-offset*.00210)});
+}
+function targetForLevel(level){return STAGES[level-1].target}
+function stageTypeCount(level){return STAGES[level-1].types}
+function chainAssistForLevel(level){return STAGES[level-1].chain}
+function linkedAssistForLevel(level){return STAGES[level-1].link}
 const canvas=document.getElementById('gameCanvas'),ctx=canvas.getContext('2d');
 const boardWrap=document.getElementById('boardWrap');
 const hud=document.getElementById('hud');
@@ -243,7 +264,6 @@ function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
 function rand(n){return Math.floor(Math.random()*n)}
 function shuffled(a){const b=a.slice();for(let i=b.length-1;i>0;i--){const j=rand(i+1);[b[i],b[j]]=[b[j],b[i]]}return b}
 function sleep(ms){return new Promise(resolve=>{let left=ms,last=performance.now();function step(){const now=performance.now(),dt=now-last;last=now;if(!game.paused)left-=dt;if(left<=0)resolve();else setTimeout(step,16)}setTimeout(step,16)})}
-function stageTypeCount(stage){return Math.min(10,START_TYPES+stage-1)}
 function makeTile(type,r,c,visualR=r){return {uid:uid++,type,item:null,dir:null,vr:visualR,vc:c,alpha:1,scale:1,pulse:0,rot:0}}
 function format(n){return Math.round(n).toLocaleString('ko-KR')}
 function recordItemAppearance(item,count=1){if(!game.stats||!game.stats.items||!item)return;game.stats.items[item]=(game.stats.items[item]||0)+count;updatePlayStats()}
@@ -480,19 +500,6 @@ async function clearCells(baseSet,{plans=[],cascade=1,score=true,comboBonus=0,ov
  return removed;
 }
 
-// 연쇄 밸런스 v11: 2~7레벨도 v9보다 조금 어렵게, 8~99레벨은 매우 완만하게 추가 상승.
-// 연쇄 자체는 남기되 새 타일이 즉시 3매치를 만드는 확률과 '붙여주기' 확률을 레벨에 따라 줄인다.
-function chainAssistForLevel(level){
- const oldLevel=level+1;
- if(oldLevel<=1)return .030;
- if(oldLevel<=7)return [.030,.035,.045,.052,.058,.064,.070][oldLevel-1];
- return Math.max(.012,.070-(oldLevel-7)*.00065);
-}
-function linkedAssistForLevel(level){
- const oldLevel=level+1;
- if(oldLevel<=7)return Math.max(.34,.46-(oldLevel-2)*.020);
- return Math.max(.15,.34-(oldLevel-7)*.00210);
-}
 function refillAssist(level,cascade=1){
  return chainAssistForLevel(level)*Math.pow(.38,Math.max(0,cascade-1));
 }
@@ -772,7 +779,11 @@ function runSelfTests(){
  try{tests.push(comboKind(ITEM.ARROW,ITEM.ARROW)==='fourLines'&&comboKind(ITEM.RAINBOW,ITEM.BOMB)==='rainbowBomb'&&comboKind(ITEM.SUPERNOVA,ITEM.CROSS)==='fortressPlus'&&comboKind(ITEM.CROSS,ITEM.CROSS)==='doubleCross')}catch(e){tests.push(false)}
  try{tests.push(applyGrandChainReward([],[],4).length===0)}catch(e){tests.push(false)}
  try{const b=emptyBoard();let n=1;for(let r=0;r<8;r++)for(let c=0;c<8;c++)b[r][c]=makeTile(n++,r,c);tests.push(hasPossibleMove(b)===false)}catch(e){tests.push(false)}
- try{tests.push(TOTAL_STAGES===99&&stageTypeCount(1)===5&&stageTypeCount(6)===10&&stageTypeCount(99)===10&&targetForLevel(1)===3000&&targetForLevel(6)===10500&&targetForLevel(7)===10750&&targetForLevel(99)===33750&&chainAssistForLevel(99)<chainAssistForLevel(7))}catch(e){tests.push(false)}
+ try{
+   tests.push(STAGES.length===99&&stageTypeCount(1)===5&&targetForLevel(1)===3000&&stageTypeCount(6)===8&&targetForLevel(6)===7500);
+   tests.push(stageTypeCount(9)===10&&targetForLevel(9)===10500&&stageTypeCount(10)===10&&targetForLevel(10)===11000&&chainAssistForLevel(10)===.070&&linkedAssistForLevel(10)===.36);
+   tests.push(targetForLevel(12)===12000&&targetForLevel(99)===33750&&STAGES.every((s,i)=>s.types<=10&&(!i||(s.target>STAGES[i-1].target&&s.types>=STAGES[i-1].types&&s.link<=STAGES[i-1].link))));
+ }catch(e){tests.push(false)}
  try{const b=emptyBoard();[[1,2,1],[2,1,2],[1,1,2]].forEach((row,r)=>row.forEach((t,c)=>b[r][c]=makeTile(t,r,c)));for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(!b[r][c])b[r][c]=makeTile(3+((r+c)%3),r,c);tests.push(findPossibleMatchSwaps(b).length>=0)}catch(e){tests.push(false)}
  try{const k='__udaon_test__';localStorage.setItem(k,'ok');tests.push(localStorage.getItem(k)==='ok');localStorage.removeItem(k)}catch(e){tests.push(false)}
  const passed=tests.filter(Boolean).length,total=tests.length;document.getElementById('testBadge').textContent=`자체검증 ${passed}/${total} ${passed===total?'통과':'확인 필요'}`;return {passed,total,tests}
